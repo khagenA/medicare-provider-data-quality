@@ -1,0 +1,24 @@
+
+# Python environment
+.venv/
+__pycache__/
+*.py[cod]
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Testing and tooling
+.pytest_cache/
+.ruff_cache/
+
+# Local datasets (do not commit CMS extracts)
+data/raw/
+data/processed/
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Operating system
+.DS_Store
+Thumbs.db
