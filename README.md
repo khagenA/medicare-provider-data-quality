@@ -17,7 +17,7 @@ This project is not affiliated with CMS and is not an audit, compliance determin
 
 The analysis uses the 2024 [CMS Medicare Physician & Other Practitioners by Provider and Service dataset](https://data.cms.gov/provider-summary-by-type-of-service/medicare-physician-other-practitioners/medicare-physician-other-practitioners-by-provider-and-service/api-docs). Field definitions are available in the [CMS data dictionary](https://data.cms.gov/resources/medicare-physician-other-practitioners-by-provider-and-service-data-dictionary).
 
-I focused on Maryland to keep this portfolio analysis scoped. The local 5,000-row sample uses five 1,000-row blocks at offsets 0, 45,000, 90,000, 135,000, and 180,000 after Maryland filtering and provider-identifier sorting. I chose these blocks to keep acquisition manageable and repeatable, not to make a representative sample. The sample is systematic and nonrandom. The downloader reports its retrieval date at runtime but does not save a manifest; the available file timestamp, November 18, 2026, is only a local proxy.
+I focused on Maryland to keep this portfolio analysis scoped. The local 5,000-row sample uses five 1,000-row blocks at offsets 0, 45,000, 90,000, 135,000, and 180,000 after Maryland filtering and provider-identifier sorting. I chose these blocks to keep acquisition manageable and repeatable, not to make a representative sample. The sample is systematic and nonrandom. The original historical retrieval had no persisted manifest. Its retrieval time is unknown. The available file timestamp, November 18, 2026, is a local filesystem observation. New analysis-sample retrievals save a UTC completion timestamp and manifest.
 
 Raw CMS extracts are excluded from Git. Run the acquisition script to retrieve a fresh local analysis sample when needed; it refuses to overwrite an existing output and requests only the project's allowlisted fields. It also checks that the Maryland filtered row count matches the previously verified count. If CMS changes that count, reassess the offsets and sampling method deliberately; do not simply change the expected value to make retrieval proceed.
 
@@ -39,38 +39,51 @@ requirements.txt              Python dependencies
 
 ## Environment and installation
 
-The verified environment used **Python 3.13.12**, pandas 3.1.1, NumPy 2.5.5, Matplotlib 3.11.2, JupyterLab 4.6.6, ipykernel 7.4.0, and pytest 9.2.0. Python 3.11 or newer is recommended. `requirements.txt` stays unpinned; these versions record the environment used for this analysis, not a lockfile.
+Use a Python 3.14 interpreter. The project declares Python 3.11 or newer, and verification covers Python 3.14 on Windows and Linux. Run all project commands from the repository root. `requirements-tested.txt` records the previous Windows verification environment and includes platform-specific dependencies. Install the package and development dependencies together using the workflow below.
 
 ### Windows PowerShell
 
+With Python 3.14 available as `python`, run the following commands.
+
 ```powershell
-py -3.13 -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -e ".[dev]"
 ```
 
 ### macOS or Linux
 
 ```bash
-python3.13 -m venv .venv
+python3.14 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -e ".[dev]"
 ```
 
-If Python 3.13 is not available, use an installed Python 3.11+ interpreter by substituting its executable in the virtual-environment command.
+### Historical snapshot reproduction
 
-## Acquire data and run the notebook
-
-From the repository root, with the environment activated (also launch Jupyter from this directory so the notebook can locate the project and its data):
+Obtain an authorized local copy of the verified historical snapshot and place it at `data/raw/cms_md_2024_analysis_5000.csv`. A clean checkout requires this separately supplied file. The notebook expects this exact filename. Run the checksum and aggregate verification before opening the notebook.
 
 ```bash
-python src/medicare_quality/download_analysis_sample.py
+python scripts/verify_snapshot.py
 jupyter lab notebooks/01_analysis.ipynb
 ```
 
-In JupyterLab, choose **Run > Run All Cells**. The notebook reads `data/raw/cms_md_2024_analysis_5000.csv`, produces aggregate summaries and IQR counts, and writes three PNG figures under `reports/figures/`. Keep raw downloads local; `data/raw/` is ignored by Git.
+The verifier checks SHA-256 against the trusted historical constant before parsing any records, then reproduces screening results and compares all four Tableau aggregate CSVs. Missing, unreadable, or mismatched inputs produce a nonzero exit status. The expected checksum is fixed in `src/medicare_quality/snapshot.py` and shared by Tableau export verification.
+
+In JupyterLab choose **Run > Run All Cells**. The notebook writes three figures under `reports/figures/`. For batch execution with the active environment's kernel, run the following commands. The executed notebook stays in the ignored output directory.
+
+```bash
+python -m ipykernel install --sys-prefix --name medicare-quality --display-name "Medicare quality"
+python -m nbconvert --to notebook --execute notebooks/01_analysis.ipynb --ExecutePreprocessor.kernel_name=medicare-quality --output executed.ipynb --output-dir data/processed
+```
+
+### New CMS data acquisition
+
+```bash
+python -m medicare_quality.download_analysis_sample
+```
+
+New acquisitions write `data/raw/cms_md_2024_analysis_5000_retrieved.csv` and `data/raw/cms_md_2024_analysis_5000_retrieved.manifest.json`. The notebook and historical verifier continue to expect the historical filename above. Treat newly retrieved records as a separate snapshot requiring its own analysis. Keep source files local under ignored `data/raw/`. The downloader protects existing targets, checks the expected Maryland source count, and preserves the original offsets and NPI sorting. Source updates and ordering among tied NPIs can change retrieved records.
 
 ## Methodology
 
@@ -118,11 +131,7 @@ Provider-type screening uses positive finite values with nonmissing provider typ
 
 Provider-type payment screening flags 301 rows. Four-measure screening produces 580 service, 349 charge, 283 allowed-amount, and 301 payment flags, totaling 1,513 events across 1,018 distinct rows. Events overlap. Eligible and actually screened denominators are reported by the notebook and release report.
 
-### Reproduction
-
-Use Python 3.14 and install with `python -m pip install -e ".[dev]"`. Run `python -m pytest -q`, `ruff check .`, and `ruff format --check .`. Exact tested versions are recorded in `requirements-tested.txt`.
-
-The historical CSV stays local under `data/raw/cms_md_2024_analysis_5000.csv`. A fresh clone requires an authorized copy with the recorded checksum to reproduce historical findings. Run `python -m medicare_quality.download_analysis_sample` for a separate new retrieval. It writes `cms_md_2024_analysis_5000_retrieved.csv` and a manifest. Future records may differ and must be analyzed as a new snapshot. Execute `jupyter nbconvert --to notebook --execute notebooks/01_analysis.ipynb --output executed.ipynb --output-dir data/processed` from the repository root. Executed artifacts stay local.
+Installation, historical reproduction, notebook execution, and new acquisition commands appear in the environment and installation section above.
 
 The downloader retains the five original offsets and NPI ordering. NPI ties can span page boundaries. Deterministic ordering would require a documented unique source-grain key including excluded HCPCS fields or a frozen full-source ordering. Sorting the downloaded projection cannot recover omitted rows or resolve equal projected records. No tie-breaker has been introduced. The year-specific endpoint was verified against the CMS catalog on December 31, 2026. Historical retrieval time remains unknown. A local file timestamp cannot establish retrieval time.
 

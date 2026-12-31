@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+from io import BytesIO
+from medicare_quality.snapshot import EXPECTED_SHA256, read_verified_snapshot
 import re
 from pathlib import Path
 
@@ -13,7 +15,6 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 INPUT_PATH = PROJECT_ROOT / "data" / "raw" / "cms_md_2024_analysis_5000.csv"
 EXPORT_DIR = Path(__file__).resolve().parent / "exports"
-EXPECTED_SHA256 = "01b91e89c0cc1a3ae2f6abb91189a9e38b0e106c2f9453077ee49279a53ef8b9"
 EXPECTED_ROWS = 5_000
 MINIMUM_BAND_COUNT = 11
 
@@ -296,13 +297,12 @@ def compute_exports(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
 
 def main() -> None:
     require(INPUT_PATH.is_file(), f"Expected input CSV is missing: {INPUT_PATH}")
-    digest = hashlib.sha256(INPUT_PATH.read_bytes()).hexdigest()
-    require(digest == EXPECTED_SHA256, f"Input CSV SHA-256 mismatch: {digest}")
+    content = read_verified_snapshot(INPUT_PATH)
 
     if EXPORT_DIR.exists():
         raise FileExistsError(f"Refusing to overwrite existing export directory: {EXPORT_DIR}")
 
-    df = pd.read_csv(INPUT_PATH, dtype={"Rndrng_NPI": "string"})
+    df = pd.read_csv(BytesIO(content), dtype={"Rndrng_NPI": "string"})
     require(
         list(df.columns) == SOURCE_COLUMNS,
         "Input schema differs from the verified 12-column baseline",
