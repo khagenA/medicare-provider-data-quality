@@ -8,6 +8,7 @@ requested; HCPCS_Cd and HCPCS_Desc are intentionally excluded.
 from __future__ import annotations
 
 import json
+from medicare_quality.atomic import write_new
 import sys
 from http.client import HTTPException
 from pathlib import Path
@@ -18,10 +19,7 @@ from urllib.request import Request, urlopen
 import pandas as pd
 
 
-ENDPOINT = (
-    "https://data.cms.gov/data-api/v1/dataset/"
-    "92396110-2aed-4d63-a6a2-5d6207d46a29/data"
-)
+ENDPOINT = "https://data.cms.gov/data-api/v1/dataset/335e5f35-eca6-482d-87b3-f99883e213e3/data"
 ALLOWED_FIELDS = [
     "Rndrng_NPI",
     "Rndrng_Prvdr_State_Abrvtn",
@@ -151,8 +149,7 @@ def main() -> int:
     # initial existence check.
     try:
         OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with OUTPUT_PATH.open("x", encoding="utf-8", newline="") as output_file:
-            df.to_csv(output_file, index=False)
+        write_new(OUTPUT_PATH, df.to_csv(index=False).encode("utf-8"))
     except FileExistsError:
         print(f"Refusing to overwrite existing output: {OUTPUT_PATH}", file=sys.stderr)
         return 1

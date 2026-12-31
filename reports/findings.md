@@ -6,7 +6,7 @@ I analyzed a limited Maryland sample from the 2024 CMS Medicare Physician & Othe
 
 ## Source, reporting year, and sample
 
-I used the official [CMS Medicare Physician & Other Practitioners by Provider and Service dataset](https://data.cms.gov/provider-summary-by-type-of-service/medicare-physician-other-practitioners/medicare-physician-other-practitioners-by-provider/api-docs), reporting year **2024**, and checked field definitions against the [CMS data dictionary](https://data.cms.gov/resources/medicare-physician-other-practitioners-by-provider-and-service-data-dictionary).
+I used the official [CMS Medicare Physician & Other Practitioners by Provider and Service dataset](https://data.cms.gov/provider-summary-by-type-of-service/medicare-physician-other-practitioners/medicare-physician-other-practitioners-by-provider-and-service/api-docs), reporting year **2024**, and checked field definitions against the [CMS data dictionary](https://data.cms.gov/resources/medicare-physician-other-practitioners-by-provider-and-service-data-dictionary).
 
 I focused on Maryland to keep the project scoped. The selection script requests five blocks of 1,000 Maryland-filtered rows, sorted by provider identifier at offsets 0, 45,000, 90,000, 135,000, and 180,000. This systematic, nonrandom selection keeps acquisition manageable; it is not a representative sample. The local CSV timestamp is **November 18, 2026**. The downloader prints its retrieval date but does not store a manifest, so the file timestamp is only a local proxy, not a verified CMS retrieval timestamp. The downloader also checks that the filtered row count matches its previously verified value. If that count changes, the offsets and sampling method need deliberate reassessment; the expected count should not simply be replaced.
 
@@ -79,12 +79,27 @@ I keep the two results separate: the validator checks schema and basic value pla
 - This project does not establish care quality, intent, fraud, waste, abuse, or noncompliance. Provider identifiers and row-level outlier results are not presented.
 - The local file timestamp is not a persisted or independently verified download record.
 
-## Conclusion and future improvements
+## Publication and reproduction review
 
-I found that this sample passed the configured schema and value checks apart from three informational projected duplicates. The IQR screen identified long-tailed distributions and 1,018 distinct sample rows with at least one exploratory measure flag. These findings support aggregate screening and data-dictionary review, not provider-specific conclusions.
+The verified snapshot has SHA-256 `01b91e89c0cc1a3ae2f6abb91189a9e38b0e106c2f9453077ee49279a53ef8b9`.
+It contains 5,000 provider-service records and 567 distinct rendering NPIs. An NPI identifies a rendering provider and does not establish a count of individual people. Provider-service records summarize services and are not individual claims.
 
-For a next version, I would save retrieval metadata separately from raw data, compare results with a broader CMS extract, and add synthetic tests for IQR edge cases such as missing values, small groups, and zero-IQR groups. Any service-specific analysis would need the relevant fields and should continue to report aggregate results only.
+The original global payment benchmark used all 5,000 finite observations, linear quartiles, and strict 1.5-times-IQR fences. It flagged 279 high payments (5.58%) and zero low payments. Q1 was $22.33, Q3 $97.43, IQR $75.10, and rounded fences were -$90.31 and $210.07.
 
----
+Provider-type screening uses positive finite values with nonmissing provider types. Missing types are excluded before estimating even the fallback fence. Groups with at least 30 eligible observations use their own fences. Smaller groups use the overall fence from that measure's eligible observations. Zero-IQR comparison groups are excluded without a second fallback. Strict inequalities leave values exactly on a fence unflagged. The global benchmark includes finite zero and negative values and applies no zero-IQR exclusion. These preserved definitions explain differences between methods, together with provider-type composition and sparse-group fallback.
 
-Prepared by **Khagendra Adhikari** · [GitHub profile](https://github.com/khagenA)
+Provider-type payment screening flags 301 rows. Four-measure screening produces 580 service, 349 charge, 283 allowed-amount, and 301 payment flags, totaling 1,513 events across 1,018 distinct rows. Events overlap. Eligible and actually screened denominators are reported by the notebook and release report.
+
+### Reproduction
+
+Use Python 3.14 and install with `python -m pip install -e ".[dev]"`. Run `python -m pytest -q`, `ruff check .`, and `ruff format --check .`. Exact tested versions are recorded in `requirements-tested.txt`.
+
+The historical CSV stays local under `data/raw/cms_md_2024_analysis_5000.csv`. A fresh clone requires an authorized copy with the recorded checksum to reproduce historical findings. Run `python -m medicare_quality.download_analysis_sample` for a separate new retrieval. It writes `cms_md_2024_analysis_5000_retrieved.csv` and a manifest. Future records may differ and must be analyzed as a new snapshot. Execute `jupyter nbconvert --to notebook --execute notebooks/01_analysis.ipynb --output executed.ipynb --output-dir data/processed` from the repository root. Executed artifacts stay local.
+
+The downloader retains the five original offsets and NPI ordering. NPI ties can span page boundaries. Deterministic ordering would require a documented unique source-grain key including excluded HCPCS fields or a frozen full-source ordering. Sorting the downloaded projection cannot recover omitted rows or resolve equal projected records. No tie-breaker has been introduced. The year-specific endpoint was verified against the CMS catalog on December 31, 2026. Historical retrieval time remains unknown. A local file timestamp cannot establish retrieval time.
+
+Atomic writes use a same-directory temporary file, fsync, and an exclusive hard link. The filesystem must support hard links. Data and manifest are individually atomic, while a crash between publications can leave an orphan manifest requiring deliberate reconciliation. Existing targets are protected. The manifest records UTC completion time, requests, filtered source count, offsets, schema, and output checksum.
+
+The four preserved Tableau CSVs and their reproducible script are documented in `tableau/README.md`. A Tableau workbook or dashboard has not been supplied. Release verification and remaining limitations are recorded in `reports/release_readiness.md`.
+
+CMS supplies the underlying data. This independent project has no CMS endorsement. Third-party CPT content may require AMA permission for reuse. No software license has been added, and reuse of this repository requires owner consideration.

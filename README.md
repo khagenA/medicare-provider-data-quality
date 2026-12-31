@@ -15,7 +15,7 @@ This project is not affiliated with CMS and is not an audit, compliance determin
 
 ## Data source and reporting year
 
-The analysis uses the 2024 [CMS Medicare Physician & Other Practitioners by Provider and Service dataset](https://data.cms.gov/provider-summary-by-type-of-service/medicare-physician-other-practitioners/medicare-physician-other-practitioners-by-provider/api-docs). Field definitions are available in the [CMS data dictionary](https://data.cms.gov/resources/medicare-physician-other-practitioners-by-provider-and-service-data-dictionary).
+The analysis uses the 2024 [CMS Medicare Physician & Other Practitioners by Provider and Service dataset](https://data.cms.gov/provider-summary-by-type-of-service/medicare-physician-other-practitioners/medicare-physician-other-practitioners-by-provider-and-service/api-docs). Field definitions are available in the [CMS data dictionary](https://data.cms.gov/resources/medicare-physician-other-practitioners-by-provider-and-service-data-dictionary).
 
 I focused on Maryland to keep this portfolio analysis scoped. The local 5,000-row sample uses five 1,000-row blocks at offsets 0, 45,000, 90,000, 135,000, and 180,000 after Maryland filtering and provider-identifier sorting. I chose these blocks to keep acquisition manageable and repeatable, not to make a representative sample. The sample is systematic and nonrandom. The downloader reports its retrieval date at runtime but does not save a manifest; the available file timestamp, November 18, 2026, is only a local proxy.
 
@@ -106,8 +106,28 @@ python -m pytest -q
 
 The tests use synthetic data and cover validation behavior without displaying source records.
 
-## Future improvements
 
-- Save a lightweight retrieval manifest with the date, selection parameters, and source endpoint.
-- Add synthetic IQR tests for missing values, small groups, and zero-IQR groups.
-- Compare the sample with a broader CMS extract using appropriately documented, aggregate methods.
+## Publication and reproduction review
+
+The verified snapshot has SHA-256 `01b91e89c0cc1a3ae2f6abb91189a9e38b0e106c2f9453077ee49279a53ef8b9`.
+It contains 5,000 provider-service records and 567 distinct rendering NPIs. An NPI identifies a rendering provider and does not establish a count of individual people. Provider-service records summarize services and are not individual claims.
+
+The original global payment benchmark used all 5,000 finite observations, linear quartiles, and strict 1.5-times-IQR fences. It flagged 279 high payments (5.58%) and zero low payments. Q1 was $22.33, Q3 $97.43, IQR $75.10, and rounded fences were -$90.31 and $210.07.
+
+Provider-type screening uses positive finite values with nonmissing provider types. Missing types are excluded before estimating even the fallback fence. Groups with at least 30 eligible observations use their own fences. Smaller groups use the overall fence from that measure's eligible observations. Zero-IQR comparison groups are excluded without a second fallback. Strict inequalities leave values exactly on a fence unflagged. The global benchmark includes finite zero and negative values and applies no zero-IQR exclusion. These preserved definitions explain differences between methods, together with provider-type composition and sparse-group fallback.
+
+Provider-type payment screening flags 301 rows. Four-measure screening produces 580 service, 349 charge, 283 allowed-amount, and 301 payment flags, totaling 1,513 events across 1,018 distinct rows. Events overlap. Eligible and actually screened denominators are reported by the notebook and release report.
+
+### Reproduction
+
+Use Python 3.14 and install with `python -m pip install -e ".[dev]"`. Run `python -m pytest -q`, `ruff check .`, and `ruff format --check .`. Exact tested versions are recorded in `requirements-tested.txt`.
+
+The historical CSV stays local under `data/raw/cms_md_2024_analysis_5000.csv`. A fresh clone requires an authorized copy with the recorded checksum to reproduce historical findings. Run `python -m medicare_quality.download_analysis_sample` for a separate new retrieval. It writes `cms_md_2024_analysis_5000_retrieved.csv` and a manifest. Future records may differ and must be analyzed as a new snapshot. Execute `jupyter nbconvert --to notebook --execute notebooks/01_analysis.ipynb --output executed.ipynb --output-dir data/processed` from the repository root. Executed artifacts stay local.
+
+The downloader retains the five original offsets and NPI ordering. NPI ties can span page boundaries. Deterministic ordering would require a documented unique source-grain key including excluded HCPCS fields or a frozen full-source ordering. Sorting the downloaded projection cannot recover omitted rows or resolve equal projected records. No tie-breaker has been introduced. The year-specific endpoint was verified against the CMS catalog on December 31, 2026. Historical retrieval time remains unknown. A local file timestamp cannot establish retrieval time.
+
+Atomic writes use a same-directory temporary file, fsync, and an exclusive hard link. The filesystem must support hard links. Data and manifest are individually atomic, while a crash between publications can leave an orphan manifest requiring deliberate reconciliation. Existing targets are protected. The manifest records UTC completion time, requests, filtered source count, offsets, schema, and output checksum.
+
+The four preserved Tableau CSVs and their reproducible script are documented in `tableau/README.md`. A Tableau workbook or dashboard has not been supplied. Release verification and remaining limitations are recorded in `reports/release_readiness.md`.
+
+CMS supplies the underlying data. This independent project has no CMS endorsement. Third-party CPT content may require AMA permission for reuse. No software license has been added, and reuse of this repository requires owner consideration.
