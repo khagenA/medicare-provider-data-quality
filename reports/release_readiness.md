@@ -30,10 +30,10 @@ All four preserved Tableau CSVs match recomputed values, including quartiles, fe
 ## Verification
 
 - Clean environment creation and editable installation of `.[dev]` succeeded using CPython 3.14.3 on Windows. Exact resolved dependencies are in `requirements-tested.txt`. Windows-only dependencies in that record require platform adjustment elsewhere. CI resolves the declared project dependencies on Linux.
-- `python -m pytest -q -p no:cacheprovider --basetemp=data/processed/pytest-release` passed all 32 synthetic tests. Coverage includes sparse fallback, missing and nonfinite values, strict boundaries, zero-IQR groups, overlapping events, malformed stats and blocks, transport failure, manifest generation, publication failure, and exclusive atomic output handling.
+- `python -m pytest -q` passed all 39 synthetic tests in the fresh clone. Coverage includes sparse fallback, missing and nonfinite values, strict boundaries, zero-IQR groups, overlapping events, malformed stats and blocks, transport failure, manifest generation, publication failure, exclusive atomic output handling, and snapshot identity regression cases.
 - `ruff check .` and `ruff format --check .` both passed.
 - `python scripts/verify_snapshot.py` passed historical screening, validator, checksum, and four-export comparisons in the clean environment.
-- Notebook execution completed through nbconvert using a local verification copy with only figure destinations redirected into ignored `data/processed/verification_figures`. The executed notebook remains local. Windows emitted selector-thread, profile-permission, and local kernel transport warnings. All code cells completed.
+- The initial notebook verification used a local copy with figure destinations redirected. The reproduction workflow now registers an explicit environment kernel before batch execution to avoid selecting an unrelated existing kernel.
 - GitHub API confirmed repository privacy. CMS catalog metadata confirmed reporting year 2024 and the fixed endpoint `335e5f35-eca6-482d-87b3-f99883e213e3`. No fresh CMS extract was acquired for historical verification.
 
 ## Changed components
@@ -51,3 +51,21 @@ NPI ties remain unresolved at source page boundaries. A new deterministic sampli
 The minimum 11-record rule on distribution and screening exports is a project precaution. It provides no formal disclosure guarantee, especially under differencing or linkage. Rare provider-type counts and existing provider-type figures should receive owner review before wider distribution. No workbook or dashboard has been supplied.
 
 No software license has been added. CMS attribution and third-party content reuse caveats remain. Outlier flags provide descriptive screening and cannot establish fraud, improper billing, regulatory noncompliance, or care quality. The pull request requires owner review and remains unmerged. Hosted CI results are recorded in the pull request checks.
+
+## Reproducibility corrections
+
+The README now gives one package installation workflow using `python -m pip install -e ".[dev]"` inside a Python 3.14 environment. The findings report refers to that workflow. The historical notebook requires an authorized file at `data/raw/cms_md_2024_analysis_5000.csv`. New acquisitions use the `_retrieved.csv` filename with a corresponding manifest. Historical retrieval time remains unknown and NPI tie ordering remains unresolved. Statements about absent manifests now explicitly describe the original historical retrieval.
+
+`src/medicare_quality/snapshot.py` contains the fixed, previously established SHA-256 constant. Both historical verification entry points use it. The snapshot script validates file bytes before parsing, then parses the same bytes to avoid a file-change race. A missing, unreadable, or mismatched file produces a clear error and a nonzero exit status. Automated tests use synthetic files and override the trusted checksum only within test scope. Regression cases cover a matching checksum, altered values, reordered rows with identical values, changed line endings, missing files, unreadable files, and rejection before CSV parsing or statistical processing.
+
+The historical checksum, statistical definitions, thresholds, 279 global flags, 301 provider-type payment flags, 1,513 events across 1,018 distinct rows, and four Tableau aggregate exports remain unchanged.
+
+### Final verification of the corrections
+
+A fresh local clone of the correction commit was created without raw data, and a new Python 3.14.3 virtual environment was created with `python -m venv .venv`. Editable installation of the clone with the `dev` extra succeeded, and `python -m pip check` found no broken requirements. The environment resolved pandas 3.1.2 and NumPy 2.6.0. The earlier Windows dependency record remains labeled as the previous tested environment in the README.
+
+An authorized local copy of the historical CSV was placed at the documented historical filename in the verification clone. `python scripts/verify_snapshot.py` passed the fixed SHA-256 check, reproduced all historical screening and validator results, and reconciled all four Tableau exports. `python -m pytest -q` passed 39 tests, and Ruff linting and formatting checks passed. A first custom pytest invocation used a nonexistent nested temporary parent, so the documented standard pytest command was run successfully afterward.
+
+The documented `ipykernel install --sys-prefix` command registered the `medicare-quality` kernel inside the new environment. The documented nbconvert command executed the original notebook in the clone using that kernel, completed all eight code cells with no cell errors, and wrote only the clone's figures and ignored executed notebook. Windows emitted selector-thread, profile-permission, local kernel transport, and history-database permission warnings. These did not prevent notebook completion. The primary repository's historical CSV and committed notebook and figures were preserved.
+
+New CMS network acquisition was not repeated during this correction. Its package entry point and safeguards are covered by synthetic downloader tests, and the acquisition filename and manifest behavior are documented independently from historical reproduction. Hosted CI results for the updated branch are available in PR #1 checks.
