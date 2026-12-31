@@ -1,0 +1,3 @@
+screening_status,sort_order,record_count,percentage
+Not flagged,1,4721,94.42
+High IQR flag,2,279,5.58

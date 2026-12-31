@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
+import hashlib
+
+from medicare_quality.atomic import write_new
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -14,10 +17,7 @@ from urllib.request import Request, urlopen
 import pandas as pd
 
 
-ENDPOINT = (
-    "https://data.cms.gov/data-api/v1/dataset/"
-    "92396110-2aed-4d63-a6a2-5d6207d46a29/data"
-)
+ENDPOINT = "https://data.cms.gov/data-api/v1/dataset/335e5f35-eca6-482d-87b3-f99883e213e3/data"
 ALLOWED_FIELDS = [
     "Rndrng_NPI",
     "Rndrng_Prvdr_State_Abrvtn",
@@ -45,10 +45,7 @@ BLOCK_SIZE = 1_000
 OFFSETS = (0, 45_000, 90_000, 135_000, 180_000)
 TIMEOUT_SECONDS = 60
 OUTPUT_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "data"
-    / "raw"
-    / "cms_md_2024_analysis_5000.csv"
+    Path(__file__).resolve().parents[2] / "data" / "raw" / "cms_md_2024_analysis_5000_retrieved.csv"
 )
 
 
@@ -69,13 +66,11 @@ def stop(message: str) -> int:
 
 def main() -> int:
     retrieval_date = date.today().isoformat()
-    if OUTPUT_PATH.exists():
+    if OUTPUT_PATH.exists() or OUTPUT_PATH.with_suffix(".manifest.json").exists():
         return stop(f"Refusing to overwrite existing output: {OUTPUT_PATH}")
 
     state_field = "Rndrng_Prvdr_State_Abrvtn"
-    stats_url = request_url(
-        f"{ENDPOINT}/stats", [(f"filter[{state_field}]", "MD")]
-    )
+    stats_url = request_url(f"{ENDPOINT}/stats", [(f"filter[{state_field}]", "MD")])
     print(f"Source endpoint: {ENDPOINT}")
     print(f"Filtered stats request: {stats_url}")
     print(f"Retrieval date: {retrieval_date}")
@@ -108,6 +103,7 @@ def main() -> int:
             f"offsets ending at {max_required - 1}; stopping."
         )
 
+    requests = []
     blocks: list[pd.DataFrame] = []
     block_conversion: dict[int, dict[str, dict[str, int]]] = {}
     for offset in OFFSETS:
@@ -118,21 +114,26 @@ def main() -> int:
             ("size", str(BLOCK_SIZE)),
             ("offset", str(offset)),
         ]
+        requests.append(params)
         url = request_url(ENDPOINT, params)
         print(f"Data request offset {offset}: {url}")
         try:
             payload = fetch_json(url)
         except HTTPError as exc:
             return stop(f"CMS HTTP error at offset {offset}: {exc.code} {exc.reason}")
-        except (URLError, TimeoutError, HTTPException, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        except (
+            URLError,
+            TimeoutError,
+            HTTPException,
+            json.JSONDecodeError,
+            UnicodeDecodeError,
+        ) as exc:
             return stop(f"CMS request/JSON error at offset {offset}: {exc}")
 
         if not isinstance(payload, list):
             return stop(f"Offset {offset}: expected a JSON list response")
         if len(payload) != BLOCK_SIZE:
-            return stop(
-                f"Offset {offset}: expected {BLOCK_SIZE} records, received {len(payload)}"
-            )
+            return stop(f"Offset {offset}: expected {BLOCK_SIZE} records, received {len(payload)}")
         if any(not isinstance(row, dict) for row in payload):
             return stop(f"Offset {offset}: response contains a non-object list item")
 
@@ -146,9 +147,7 @@ def main() -> int:
                     f"unexpected={sorted(unexpected)}, missing={sorted(missing)}"
                 )
             if row[state_field] != "MD":
-                return stop(
-                    f"Offset {offset}, row {row_number}: returned state is not MD"
-                )
+                return stop(f"Offset {offset}, row {row_number}: returned state is not MD")
 
         df = pd.DataFrame(payload, columns=ALLOWED_FIELDS)
         df = df.replace(r"^\s*$", pd.NA, regex=True)
@@ -164,6 +163,8 @@ def main() -> int:
                 "parse_failures": int((nonblank & converted.isna()).sum()),
                 "missing_after_conversion": int(converted.isna().sum()),
             }
+            if conversions[field]["parse_failures"]:
+                return stop(f"Numeric parse failure at offset {offset}, field {field}")
             df[field] = converted
 
         df["sample_offset_block"] = offset
@@ -190,8 +191,30 @@ def main() -> int:
 
     try:
         OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with OUTPUT_PATH.open("x", encoding="utf-8", newline="") as output_file:
-            combined.to_csv(output_file, index=False)
+        content = combined.to_csv(index=False).encode("utf-8")
+        manifest = {
+            "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
+            "reporting_year": 2024,
+            "endpoint": ENDPOINT,
+            "source_filtered_rows": found_rows,
+            "selected_rows": len(combined),
+            "offsets": list(OFFSETS),
+            "requests": requests,
+            "stats_request": stats_url,
+            "schema": {c: str(combined[c].dtype) for c in combined},
+            "sha256": hashlib.sha256(content).hexdigest(),
+            "provenance": "new retrieval; historical snapshot equivalence unverified",
+            "sort": "Rndrng_NPI; tie order unspecified",
+        }
+        manifest_path = OUTPUT_PATH.with_suffix(".manifest.json")
+        # Publish metadata first. A crash may leave an orphan manifest, which
+        # blocks retries until deliberately reconciled. No partial CSV is visible.
+        write_new(manifest_path, json.dumps(manifest, indent=2).encode())
+        try:
+            write_new(OUTPUT_PATH, content)
+        except BaseException:
+            manifest_path.unlink()
+            raise
     except FileExistsError:
         return stop(f"Refusing to overwrite existing output: {OUTPUT_PATH}")
     except OSError as exc:

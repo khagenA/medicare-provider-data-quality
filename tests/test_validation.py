@@ -149,7 +149,10 @@ def test_projected_duplicates_are_informational_not_confirmed_errors():
     result = validate_medicare_data(df)
     assert count(result, "projected_full_row_duplicates") == 1
     assert result["rules"]["projected_full_row_duplicates"]["severity"] == "info"
-    assert "not confirmed source duplicates" in result["rules"]["projected_full_row_duplicates"]["note"]
+    assert (
+        "not confirmed source duplicates"
+        in result["rules"]["projected_full_row_duplicates"]["note"]
+    )
     assert result["issue_counts_by_severity"]["error"] == 0
 
 

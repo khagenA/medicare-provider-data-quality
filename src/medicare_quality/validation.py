@@ -164,9 +164,7 @@ def validate_medicare_data(df: pd.DataFrame) -> dict[str, Any]:
             negative_counts += int((finite & (array < 0)).sum())
             zero_counts += int((finite & (array == 0)).sum())
         if column in INTEGER_COUNT_COLUMNS:
-            noninteger_counts += int(
-                (finite & (np.abs(array - np.rint(array)) > 1e-9)).sum()
-            )
+            noninteger_counts += int((finite & (np.abs(array - np.rint(array)) > 1e-9)).sum())
         elif column in MONETARY_COLUMNS:
             negative_amounts += int((finite & (array < 0)).sum())
 
@@ -196,9 +194,7 @@ def validate_medicare_data(df: pd.DataFrame) -> dict[str, Any]:
         payment_array = payment.to_numpy(dtype="float64", na_value=np.nan)
         allowed_array = allowed.to_numpy(dtype="float64", na_value=np.nan)
         comparable = np.isfinite(payment_array) & np.isfinite(allowed_array)
-        payment_gt_allowed = int(
-            (comparable & (payment_array > allowed_array)).sum()
-        )
+        payment_gt_allowed = int((comparable & (payment_array > allowed_array)).sum())
     else:
         payment_gt_allowed = 0
     rules["payment_above_allowed_amount"] = _issue(
@@ -234,9 +230,7 @@ def validate_medicare_data(df: pd.DataFrame) -> dict[str, Any]:
         duplicate_note = (
             "Duplicate check unavailable because one or more fields contain unhashable values."
         )
-    rules["projected_full_row_duplicates"] = _issue(
-        "info", projected_duplicates, duplicate_note
-    )
+    rules["projected_full_row_duplicates"] = _issue("info", projected_duplicates, duplicate_note)
 
     severity_counts = {
         severity: sum(rule["count"] for rule in rules.values() if rule["severity"] == severity)
