@@ -139,4 +139,10 @@ Atomic writes use a same-directory temporary file, fsync, and an exclusive hard 
 
 The four preserved Tableau CSVs and their reproducible script are documented in `tableau/README.md`. A Tableau workbook or dashboard has not been supplied. Release verification and remaining limitations are recorded in `reports/release_readiness.md`.
 
-CMS supplies the underlying data. This independent project has no CMS endorsement. Third-party CPT content may require AMA permission for reuse. No software license has been added, and reuse of this repository requires owner consideration.
+CMS supplies the underlying data. This independent project has no CMS endorsement. Third-party CPT content may require AMA permission for reuse.
+
+## License
+
+The MIT License applies to original software and documentation that Khagendra Adhikari has the rights to license. See [LICENSE](LICENSE).
+
+CMS datasets and third-party materials remain subject to their respective terms and rights, including applicable AMA CPT rights. The MIT License grants permission only for material within its scope. CMS attribution and the third-party reuse caveats in the ethical and legal use section above continue to apply.
