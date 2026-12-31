@@ -31,7 +31,7 @@ All four preserved Tableau CSVs match recomputed values, including quartiles, fe
 
 - Clean environment creation and editable installation of `.[dev]` succeeded using CPython 3.14.3 on Windows. Exact resolved dependencies are in `requirements-tested.txt`. Windows-only dependencies in that record require platform adjustment elsewhere. CI resolves the declared project dependencies on Linux.
 - `python -m pytest -q -p no:cacheprovider --basetemp=data/processed/pytest-release` passed all 32 synthetic tests. Coverage includes sparse fallback, missing and nonfinite values, strict boundaries, zero-IQR groups, overlapping events, malformed stats and blocks, transport failure, manifest generation, publication failure, and exclusive atomic output handling.
-- `ruff check .` and `ruff format --check .` are required before submission.
+- `ruff check .` and `ruff format --check .` both passed.
 - `python scripts/verify_snapshot.py` passed historical screening, validator, checksum, and four-export comparisons in the clean environment.
 - Notebook execution completed through nbconvert using a local verification copy with only figure destinations redirected into ignored `data/processed/verification_figures`. The executed notebook remains local. Windows emitted selector-thread, profile-permission, and local kernel transport warnings. All code cells completed.
 - GitHub API confirmed repository privacy. CMS catalog metadata confirmed reporting year 2024 and the fixed endpoint `335e5f35-eca6-482d-87b3-f99883e213e3`. No fresh CMS extract was acquired for historical verification.
